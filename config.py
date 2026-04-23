@@ -1,32 +1,18 @@
 """
-=============================================================
-CONFIGURACION CENTRAL DEL PROYECTO
-Sistema de Reconocimiento de Lengua de Senas Colombiana (LSC)
-=============================================================
+Configuracion central del proyecto LSC (Lengua de Senas Colombiana).
 
-Todos los hiperparametros y rutas en un solo lugar.
-Modifica este archivo, o sobreescribe valores via archivo .env
-en la raiz del proyecto (ver .env.example).
+Carga variables desde .env y expone rutas, hiperparametros y opciones
+de camara/TTS. Todas las rutas relativas se anclan a PROJECT_ROOT.
 """
 
 import os
 import torch
 
-# ─────────────────────────────────────────────
-# RUTAS DEL PROYECTO + CARGA DE .env
-# ─────────────────────────────────────────────
-
-# Directorio raiz del proyecto (donde esta este archivo)
 PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
 
 
 def _load_dotenv(path: str) -> None:
-    """Carga variables desde un archivo .env muy simple (KEY=VALUE por linea).
-
-    - Ignora lineas vacias y que empiezan con '#'.
-    - No sobreescribe variables ya presentes en os.environ.
-    - Soporta valores entre comillas simples o dobles.
-    """
+    """Parser .env minimo: KEY=VALUE, ignora comentarios, respeta os.environ."""
     if not os.path.exists(path):
         return
     try:
@@ -38,17 +24,15 @@ def _load_dotenv(path: str) -> None:
                 key, _, value = line.partition("=")
                 key = key.strip()
                 value = value.strip().strip('"').strip("'")
-                os.environ[key] = value
+                os.environ.setdefault(key, value)
     except Exception as e:
         print(f"  [config] Aviso: no se pudo leer .env ({e})")
 
 
-# Cargar .env lo antes posible (si existe)
 _load_dotenv(os.path.join(PROJECT_ROOT, ".env"))
 
 
 def _env_path(var: str, default: str) -> str:
-    """Lee una ruta de os.environ; si es relativa, la ancla a PROJECT_ROOT."""
     value = os.environ.get(var, default)
     if not os.path.isabs(value):
         value = os.path.join(PROJECT_ROOT, value)
@@ -69,22 +53,33 @@ def _env_float(var: str, default: float) -> float:
         return default
 
 
-# Rutas a los datasets (pueden sobrescribirse desde .env)
+# ─── Rutas de datos ────────────────────────────────────────────────
 DATASETS_DIR = _env_path("LSC_DATASETS_DIR", "datasets")
-LSC70_PATH = _env_path("LSC70_PATH", os.path.join("datasets", "LSC70_HAND_CROPS", "LSC70", "LSC70"))
 
-# Rutas de salida
-MODELOS_DIR = _env_path("LSC_MODELOS_DIR", "modelos_guardados")
+# Dataset crudo (frames completos, cara censurada). Input de src/preprocesar.py.
+LSC70_RAW_PATH = _env_path(
+    "LSC70_RAW_PATH",
+    os.path.join("datasets", "LSC70", "LSC70ANH", "LSC70", "LSC70", "LSC70W"),
+)
+
+# Dataset limpio (crops mano+antebrazo 224 + CLAHE). Output de preprocesar; input
+# de entrenamiento/evaluacion. Ejecuta `python -m src.preprocesar` para generarlo.
+LSC70_PATH = _env_path(
+    "LSC70_PATH",
+    os.path.join("datasets", "LSC70_CLEAN"),
+)
+
+# ─── Rutas de salida ───────────────────────────────────────────────
+MODELOS_DIR    = _env_path("LSC_MODELOS_DIR",    "modelos_guardados")
 RESULTADOS_DIR = _env_path("LSC_RESULTADOS_DIR", "resultados")
-
-# Crear directorios si no existen
-os.makedirs(MODELOS_DIR, exist_ok=True)
+os.makedirs(MODELOS_DIR,    exist_ok=True)
 os.makedirs(RESULTADOS_DIR, exist_ok=True)
 
-# ─────────────────────────────────────────────
-# DISPOSITIVO (CPU / GPU)
-# ─────────────────────────────────────────────
+# ─── Modelos MediaPipe ─────────────────────────────────────────────
+HAND_LANDMARKER_PATH = _env_path("HAND_LANDMARKER_PATH", "hand_landmarker.task")
+FACE_DETECTOR_PATH   = _env_path("FACE_DETECTOR_PATH",   "face_detector.task")
 
+# ─── Dispositivo ───────────────────────────────────────────────────
 _device_override = os.environ.get("LSC_DEVICE", "").strip().lower()
 if _device_override in ("cuda", "gpu") and torch.cuda.is_available():
     DEVICE = torch.device("cuda")
@@ -93,65 +88,39 @@ elif _device_override == "cpu":
 else:
     DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-# ─────────────────────────────────────────────
-# FASE 1: CNN + LSC70
-# ─────────────────────────────────────────────
+# ─── Camara / TTS / estabilidad ────────────────────────────────────
+CAMERA_INDEX      = _env_int("CAMERA_INDEX",     0)
+UMBRAL_CONFIANZA  = _env_float("UMBRAL_CONFIANZA", 0.70)
+FRAMES_ESTABLES   = _env_int("FRAMES_ESTABLES",  10)
+COOLDOWN_TTS_SEG  = _env_float("COOLDOWN_TTS_SEG", 1.5)
+TTS_RATE          = _env_int("TTS_RATE",         160)
 
-FASE1 = {
-    "batch_size": _env_int("FASE1_BATCH_SIZE", 32),
-    "epochs": _env_int("FASE1_EPOCHS", 60),
-    "learning_rate": _env_float("FASE1_LR", 3e-4),
-    "img_size": _env_int("FASE1_IMG_SIZE", 224),   # requerido por MobileNetV3 preentrenado
-    "valid_split": _env_float("FASE1_VALID_SPLIT", 0.20),
-    "modelo_path": os.path.join(MODELOS_DIR, "mejor_modelo_fase1.pth"),
-    "clases_path": os.path.join(MODELOS_DIR, "clases_fase1.json"),
-}
+# ─── MediaPipe Holistic (Pro SOTA) ─────────────────────────────────
+MIN_DETECTION_CONFIDENCE = _env_float("MIN_DETECTION_CONFIDENCE", 0.5)
+MIN_TRACKING_CONFIDENCE  = _env_float("MIN_TRACKING_CONFIDENCE",  0.5)
+HOLISTIC_VECTOR_SIZE     = 1662   # pose(132) + face(1404) + LH(63) + RH(63)
+SEQUENCE_LENGTH          = _env_int("SEQUENCE_LENGTH", 30)  # palabras=6f, letras/numeros=12f, SOTA=30f
+UMBRAL_CORTE             = _env_float("UMBRAL_CORTE", 0.92)  # umbral softmax para aceptar prediccion
+STABILIZER_WINDOW        = _env_int("STABILIZER_WINDOW", 5)
+STABILIZER_THRESHOLD     = _env_float("STABILIZER_THRESHOLD", 0.60)
 
-# ─────────────────────────────────────────────
-# MEDIAPIPE (DETECCION POR CAMARA)
-# ─────────────────────────────────────────────
-
-HAND_LANDMARKER_PATH = _env_path("HAND_LANDMARKER_PATH", "hand_landmarker.task")
-FACE_DETECTOR_PATH = _env_path("FACE_DETECTOR_PATH", "face_detector.task")
-
-# ─────────────────────────────────────────────
-# RECONOCIMIENTO EN VIVO (camara, TTS, estabilidad)
-# ─────────────────────────────────────────────
-
-CAMERA_INDEX = _env_int("CAMERA_INDEX", 0)
-UMBRAL_CONFIANZA = _env_float("UMBRAL_CONFIANZA", 0.70)
-FRAMES_ESTABLES = _env_int("FRAMES_ESTABLES", 10)
-COOLDOWN_TTS_SEG = _env_float("COOLDOWN_TTS_SEG", 1.5)
-TTS_RATE = _env_int("TTS_RATE", 160)
-
-# ─────────────────────────────────────────────
-# CONFIGURACION GENERAL
-# ─────────────────────────────────────────────
-
-SEED = _env_int("SEED", 42)
-PRINT_EVERY = _env_int("PRINT_EVERY", 5)
+# ─── General ───────────────────────────────────────────────────────
+SEED              = _env_int("SEED",        42)
+PRINT_EVERY       = _env_int("PRINT_EVERY", 5)
+CONTEXTO_DEFAULT  = os.environ.get("CONTEXTO_DEFAULT", "saludos")
 
 
 def resumen():
-    """Imprime un resumen de la configuracion actual."""
     print("=" * 60)
-    print("  CONFIGURACION DEL PROYECTO LSC (FASE 1)")
+    print("  CONFIGURACION LSC PRO SOTA")
     print("=" * 60)
-    print(f"  Dispositivo:        {DEVICE}")
-    print(f"  Directorio raiz:    {PROJECT_ROOT}")
-    print(f"  Datasets:           {DATASETS_DIR}")
-    print(f"  Modelos guardados:  {MODELOS_DIR}")
-    print(f"  Resultados:         {RESULTADOS_DIR}")
-    print()
-    print(f"  FASE 1 - CNN + LSC70")
-    print(f"    Dataset: {LSC70_PATH}")
-    print(f"    Epochs: {FASE1['epochs']}  |  Batch: {FASE1['batch_size']}  |  LR: {FASE1['learning_rate']}")
-    print()
-    print(f"  CAMARA / TTS")
-    print(f"    Camera index:     {CAMERA_INDEX}")
-    print(f"    Umbral conf:      {UMBRAL_CONFIANZA}")
-    print(f"    Frames estables:  {FRAMES_ESTABLES}")
-    print(f"    Cooldown TTS:     {COOLDOWN_TTS_SEG}s")
+    print(f"  Dispositivo:       {DEVICE}")
+    print(f"  Datasets:          {DATASETS_DIR}")
+    print(f"  LSC70 crudo:       {LSC70_RAW_PATH}")
+    print(f"  Modelos:           {MODELOS_DIR}")
+    print(f"  Resultados:        {RESULTADOS_DIR}")
+    print(f"  Transformer:       {HOLISTIC_VECTOR_SIZE} landmarks, {SEQUENCE_LENGTH} frames")
+    print(f"  Camara idx={CAMERA_INDEX} umbral={UMBRAL_CONFIANZA}")
     print("=" * 60)
 
 

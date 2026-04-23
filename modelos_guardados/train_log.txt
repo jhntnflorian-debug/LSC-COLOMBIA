@@ -1,0 +1,26 @@
+[INFO] Muestras: 3284  |  Clases: 47  |  Personas: 70
+[INFO] SEQUENCE_LENGTH=12 (replicate-pad de ultimo frame)
+[INFO] Train: 2630  |  Val: 654
+[INFO] Personas train: 56  |  Personas val: 14
+  [Transformer] Modelo creado con 3,624,239 parámetros | cpu
+[INFO] Iniciando entrenamiento por 80 epocas (device=cpu)...
+Epoca [1/80]  Loss: 3.8081  Train: 3.54%  Val: 4.28%  LR: 1.00e-04
+Epoca [5/80]  Loss: 3.2765  Train: 10.68%  Val: 9.94%  LR: 9.90e-05
+Epoca [10/80]  Loss: 2.9719  Train: 18.10%  Val: 18.35%  LR: 9.62e-05
+Epoca [15/80]  Loss: 2.7422  Train: 22.32%  Val: 22.17%  LR: 9.16e-05
+Epoca [20/80]  Loss: 2.6054  Train: 26.92%  Val: 26.15%  LR: 8.54e-05
+Epoca [25/80]  Loss: 2.4723  Train: 30.08%  Val: 28.29%  LR: 7.78e-05
+Epoca [30/80]  Loss: 2.3265  Train: 33.95%  Val: 33.49%  LR: 6.91e-05
+Epoca [35/80]  Loss: 2.1931  Train: 37.79%  Val: 32.72%  LR: 5.98e-05
+Epoca [40/80]  Loss: 2.1329  Train: 40.19%  Val: 33.64%  LR: 5.00e-05
+Epoca [45/80]  Loss: 2.0528  Train: 41.44%  Val: 35.32%  LR: 4.02e-05
+Epoca [50/80]  Loss: 1.9851  Train: 43.69%  Val: 38.23%  LR: 3.09e-05
+Epoca [55/80]  Loss: 1.9268  Train: 45.93%  Val: 39.76%  LR: 2.22e-05
+Epoca [60/80]  Loss: 1.8711  Train: 48.10%  Val: 40.37%  LR: 1.46e-05
+Epoca [65/80]  Loss: 1.8340  Train: 49.09%  Val: 41.28%  LR: 8.43e-06
+Epoca [70/80]  Loss: 1.7997  Train: 50.11%  Val: 41.44%  LR: 3.81e-06
+Epoca [75/80]  Loss: 1.7811  Train: 51.03%  Val: 41.13%  LR: 9.61e-07
+Epoca [80/80]  Loss: 1.8017  Train: 49.77%  Val: 41.74%  LR: 0.00e+00
+[OK] Entrenamiento completado. Mejor Val Acc: 41.90%
+[INFO] Modelo guardado en: C:\Proyectos_Trae\ENTRANAMIENTO\modelos_guardados\mejor_modelo_lsc70_full_seq.pth
+[INFO] Clases guardadas en: C:\Proyectos_Trae\ENTRANAMIENTO\modelos_guardados\clases_lsc70_full.json

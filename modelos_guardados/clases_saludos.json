@@ -1,7 +1,7 @@
-[
-  "BUENAS",
-  "HOLA",
-  "NOCHES",
-  "NOMBRE",
-  "TARDES"
-]
+{
+  "HOLA": 0,
+  "BUENAS": 1,
+  "TARDES": 2,
+  "NOCHES": 3,
+  "NOMBRE": 4
+}
