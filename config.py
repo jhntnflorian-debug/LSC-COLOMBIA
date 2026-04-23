@@ -98,6 +98,8 @@ TTS_RATE          = _env_int("TTS_RATE",         160)
 # ─── MediaPipe Holistic (Pro SOTA) ─────────────────────────────────
 MIN_DETECTION_CONFIDENCE = _env_float("MIN_DETECTION_CONFIDENCE", 0.5)
 MIN_TRACKING_CONFIDENCE  = _env_float("MIN_TRACKING_CONFIDENCE",  0.5)
+HOLISTIC_MODEL_COMPLEXITY = _env_int("HOLISTIC_MODEL_COMPLEXITY", 1) # 0, 1 o 2
+ADAPTIVE_PREPROCESS      = os.environ.get("ADAPTIVE_PREPROCESS", "True").lower() == "true"
 HOLISTIC_VECTOR_SIZE     = 1662   # pose(132) + face(1404) + LH(63) + RH(63)
 SEQUENCE_LENGTH          = _env_int("SEQUENCE_LENGTH", 30)  # palabras=6f, letras/numeros=12f, SOTA=30f
 UMBRAL_CORTE             = _env_float("UMBRAL_CORTE", 0.92)  # umbral softmax para aceptar prediccion

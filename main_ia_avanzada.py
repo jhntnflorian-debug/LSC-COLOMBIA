@@ -22,12 +22,14 @@ import numpy as np
 
 from config import (
     DEVICE, CAMERA_INDEX, MIN_DETECTION_CONFIDENCE, MIN_TRACKING_CONFIDENCE,
+    HOLISTIC_MODEL_COMPLEXITY, ADAPTIVE_PREPROCESS,
     SEQUENCE_LENGTH, UMBRAL_CORTE, STABILIZER_WINDOW, STABILIZER_THRESHOLD,
 )
 from src.contextos import CONTEXTO_DEFAULT, rutas_de
 from src.modelo_secuencial import crear_modelo_secuencial
 from src.vision.holistic import HolisticExtractor
 from src.vision.visualization import draw_styled_landmarks
+from src.utils.clahe import preprocesar_para_lsc
 
 from src.utils.llm_frases import constructor_frases
 from src.utils.tts_moderno import tts_motor
@@ -141,8 +143,12 @@ def cargar_modelo_pro(contexto):
         print("Entrena con: python -m src.entrenar_secuencial")
         return None, clases
 
-    model = crear_modelo_secuencial(len(clases), DEVICE)
-    model.load_state_dict(torch.load(seq_model_path, map_location=DEVICE, weights_only=True))
+    # Auto-detectar d_model del checkpoint para evitar size mismatch
+    state_dict = torch.load(seq_model_path, map_location=DEVICE, weights_only=True)
+    d_model = state_dict["cls_token"].shape[-1]  # [1, 1, d_model]
+    print(f"[INFO] Checkpoint detectado con d_model={d_model}")
+    model = crear_modelo_secuencial(len(clases), DEVICE, d_model=d_model)
+    model.load_state_dict(state_dict)
     model.eval()
     print(f"[INFO] Transformer cargado ({len(clases)} clases, seq_len={SEQUENCE_LENGTH}).")
     return model, clases
@@ -157,6 +163,7 @@ def main(contexto=CONTEXTO_DEFAULT, camera_index=CAMERA_INDEX, seq_len=SEQUENCE_
     extractor = HolisticExtractor(
         min_detection_confidence=MIN_DETECTION_CONFIDENCE,
         min_tracking_confidence=MIN_TRACKING_CONFIDENCE,
+        model_complexity=HOLISTIC_MODEL_COMPLEXITY
     )
     stabilizer = SignStabilizer(window_size=STABILIZER_WINDOW, threshold=STABILIZER_THRESHOLD)
     cap = cv2.VideoCapture(camera_index)
@@ -177,6 +184,7 @@ def main(contexto=CONTEXTO_DEFAULT, camera_index=CAMERA_INDEX, seq_len=SEQUENCE_
 
     print("=" * 60)
     print(f" LSC SOTA: TRANSFORMER + GEMINI + TTS   umbral={umbral:.2f}  seq={seq_len}")
+    print(f" AMBIENTE: adaptativo={ADAPTIVE_PREPROCESS}  complejidad={HOLISTIC_MODEL_COMPLEXITY}")
     print("=" * 60)
     print(" q=salir  c=limpiar  d=toggle debug")
 
@@ -189,9 +197,15 @@ def main(contexto=CONTEXTO_DEFAULT, camera_index=CAMERA_INDEX, seq_len=SEQUENCE_
                 break
             h, w = frame_raw.shape[:2]
 
+            # --- Preprocesamiento Adaptativo ---
+            # Si ADAPTIVE_PREPROCESS está activo, mejoramos el frame antes de dárselo a MediaPipe
+            frame_input = frame_raw.copy()
+            if ADAPTIVE_PREPROCESS:
+                frame_input = preprocesar_para_lsc(frame_input)
+
             # IMPORTANTE: el modelo se entreno con landmarks en coordenadas nativas.
             # Procesamos frame SIN voltear para mantener consistencia LH/RH con training.
-            results, keypoints = extractor.process_frame(frame_raw)
+            results, keypoints = extractor.process_frame(frame_input, adaptativo=False)
             manos_detectadas = bool(results.left_hand_landmarks or results.right_hand_landmarks)
 
             if manos_detectadas:
@@ -254,8 +268,10 @@ def main(contexto=CONTEXTO_DEFAULT, camera_index=CAMERA_INDEX, seq_len=SEQUENCE_
                       f"prob={prob_max:.2f} top3=[{top3_txt}] cd={cooldown_frames}")
 
             # --- Render UI ---
-            draw_styled_landmarks(frame_raw, results)
-            frame_show = cv2.flip(frame_raw, 1) if flip_display else frame_raw
+            # Si debug está ON, mostramos el frame preprocesado para ver qué ve la IA (normalización, etc)
+            frame_to_draw = frame_input if debug else frame_raw
+            draw_styled_landmarks(frame_to_draw, results)
+            frame_show = cv2.flip(frame_to_draw, 1) if flip_display else frame_to_draw
 
             # Barra de confianza y estado
             color_barra = (0, 255, 0) if prob_max >= umbral else (0, 165, 255)

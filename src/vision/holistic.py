@@ -1,6 +1,7 @@
 import cv2
 import numpy as np
 import mediapipe as mp
+from src.utils.clahe import preprocesar_para_lsc
 
 # Importación robusta para diferentes versiones de MediaPipe
 try:
@@ -9,26 +10,29 @@ except ImportError:
     try:
         mp_holistic = mp.solutions.holistic
     except AttributeError:
-        # En algunas versiones de Windows/0.10.x, el acceso puede ser muy estricto
         from mediapipe.python.solutions import holistic as mp_holistic
 
 class HolisticExtractor:
     """
     Extractor de landmarks consistente (siempre 1662 puntos).
-    Pose: 33*4 = 132
-    Face: 468*3 = 1404
-    Hands: 21*3 * 2 = 126
-    Total = 1662
+    Incluye pre-procesamiento adaptativo para iluminacion y ruido.
     """
-    def __init__(self, min_detection_confidence=0.5, min_tracking_confidence=0.5):
+    def __init__(self, min_detection_confidence=0.5, min_tracking_confidence=0.5, model_complexity=1):
         self.model = mp_holistic.Holistic(
             min_detection_confidence=min_detection_confidence,
             min_tracking_confidence=min_tracking_confidence,
-            model_complexity=1,
-            refine_face_landmarks=False # Cambiado a False para mantener 468 puntos
+            model_complexity=model_complexity,
+            refine_face_landmarks=False
         )
     
-    def process_frame(self, frame):
+    def process_frame(self, frame, adaptativo=True):
+        """
+        Procesa un frame BGR.
+        Si adaptativo=True, aplica normalizacion de luz y reducción de ruido.
+        """
+        if adaptativo:
+            frame = preprocesar_para_lsc(frame)
+            
         image_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         image_rgb.flags.writeable = False
         results = self.model.process(image_rgb)

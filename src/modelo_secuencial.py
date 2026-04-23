@@ -121,11 +121,11 @@ class SignLanguageTransformer(nn.Module):
         
         return self.classifier(x[:, 0, :])
 
-def crear_modelo_secuencial(num_classes: int, device=None) -> nn.Module:
+def crear_modelo_secuencial(num_classes: int, device=None, d_model: int = 256) -> nn.Module:
     """Crea y retorna la instancia del modelo Transformer."""
     if device is None:
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = SignLanguageTransformer(num_classes=num_classes).to(device)
+    model = SignLanguageTransformer(num_classes=num_classes, d_model=d_model).to(device)
     total = sum(p.numel() for p in model.parameters())
     print(f"  [Transformer] Modelo creado con {total:,} parámetros | {device}")
     return model
